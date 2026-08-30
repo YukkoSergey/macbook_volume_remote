@@ -56,13 +56,7 @@ class Agent:
         self._stop = threading.Event()
 
         cid = cfg.get("client_id", "macplayer-agent")
-        try:
-            self.c = mqtt.Client(
-                client_id=cid,
-                callback_api_version=mqtt.CallbackAPIVersion.VERSION1,
-            )
-        except AttributeError:  # paho-mqtt < 2.0
-            self.c = mqtt.Client(client_id=cid)
+        self.c = mqtt.Client(mqtt.CallbackAPIVersion.VERSION2, client_id=cid)
 
         self.c.username_pw_set(cfg["username"], cfg["password"])
         if cfg.get("tls", True):
@@ -83,9 +77,9 @@ class Agent:
 
     # --- MQTT callbacks ---
 
-    def _on_connect(self, client, userdata, flags, rc):
-        if rc != 0:
-            log("connect refused, rc=", rc)
+    def _on_connect(self, client, userdata, flags, reason_code, properties):
+        if reason_code.is_failure:
+            log("connect refused:", reason_code)
             return
         log("connected to broker")
         client.subscribe(self.t("volume", "set"), qos=1)
@@ -93,8 +87,8 @@ class Agent:
         client.publish(self.t("status"), "online", qos=1, retain=True)
         self._publish_state(force=True)
 
-    def _on_disconnect(self, client, userdata, rc):
-        log("disconnected, rc=", rc, "(auto-reconnect)")
+    def _on_disconnect(self, client, userdata, flags, reason_code, properties):
+        log("disconnected:", reason_code, "(auto-reconnect)")
 
     def _on_message(self, client, userdata, msg):
         payload = msg.payload.decode("utf-8", "replace").strip()
