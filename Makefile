@@ -5,7 +5,7 @@ LABEL := com.u-ai.volume-agent
 PLIST := $(HOME)/Library/LaunchAgents/$(LABEL).plist
 PY    ?= python3
 
-.PHONY: help venv config plist install update restart start stop logs status uninstall
+.PHONY: help venv config plist reload install update restart start stop logs status uninstall
 
 help:
 	@echo "targets:"
@@ -29,28 +29,35 @@ config:
 		echo ">> created config.json - edit the password before starting"; }
 
 plist:
-	@mkdir -p "$(HOME)/Library/LaunchAgents"
+	@mkdir -p "$(HOME)/Library/LaunchAgents" logs
 	sed 's|__DIR__|$(DIR)|g' $(LABEL).plist > "$(PLIST)"
+	@plutil -lint "$(PLIST)"
 
-install: venv config plist
-	@mkdir -p logs
+# Load (or reload) the LaunchAgent, working around launchd quirks:
+# stale registration -> bootout + wait; disabled override -> enable;
+# bootstrap EIO on some macOS versions -> fall back to legacy load.
+reload: plist
 	-launchctl bootout gui/$(UID)/$(LABEL) 2>/dev/null
-	launchctl bootstrap gui/$(UID) "$(PLIST)"
+	@sleep 1
+	-launchctl enable gui/$(UID)/$(LABEL) 2>/dev/null
+	launchctl bootstrap gui/$(UID) "$(PLIST)" \
+		|| { echo ">> bootstrap failed, trying legacy load"; \
+		     launchctl load -w "$(PLIST)"; }
 	launchctl kickstart -k gui/$(UID)/$(LABEL)
-	@echo ">> installed. verify with: make logs"
+
+install: venv config reload
+	@echo ">> installed. edit config.json (password) if not done, then: make restart && make logs"
 
 update:
 	git pull --ff-only
 	./.venv/bin/pip install -q -r requirements.txt
-	$(MAKE) plist
-	launchctl kickstart -k gui/$(UID)/$(LABEL)
+	$(MAKE) reload
 	@echo ">> updated and restarted"
 
 restart:
 	launchctl kickstart -k gui/$(UID)/$(LABEL)
 
-start: plist
-	launchctl bootstrap gui/$(UID) "$(PLIST)"
+start: reload
 
 stop:
 	launchctl bootout gui/$(UID)/$(LABEL)
