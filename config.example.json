@@ -1,0 +1,13 @@
+{
+  "broker_host": "nc.u-ai.cloud",
+  "broker_port": 8883,
+  "tls": true,
+  "ca_cert": "ca.pem",
+  "username": "macplayer",
+  "password": "CHANGE_ME",
+  "client_id": "macplayer-agent",
+  "node_id": "macplayer",
+  "prefix": "macplayer",
+  "discovery_prefix": "homeassistant",
+  "poll_interval": 3
+}
